@@ -1,7 +1,8 @@
 # app/interfaces/api/schemas/tasks.py
 
-from pydantic import BaseModel
 from typing import Any
+
+from pydantic import BaseModel
 
 
 class TaskStatusResponseSchema(BaseModel):

@@ -1,8 +1,11 @@
 """
 Application layer.
 
-Contains application use cases, DTOs and ports.
+Contains application use cases, application models, DTOs and ports.
 
-The application layer may depend on the domain,
-but must not depend on infrastructure frameworks.
+The application layer:
+- orchestrates domain policies and application workflows;
+- defines the ports required from external systems;
+- may depend on the domain layer;
+- must not depend on interfaces, infrastructure or frameworks.
 """

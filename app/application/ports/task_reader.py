@@ -1,14 +1,16 @@
-# app/application/ports/task_reader.py
-
 from abc import ABC, abstractmethod
-from typing import Any
+
+from app.application.tasks.models import TaskSnapshot
 
 
 class TaskReaderPort(ABC):
     """
-    Application port for reading asynchronous task state.
+    Outbound port for reading the state of an asynchronous task.
+
+    Infrastructure must translate its native task representation
+    into the application-level TaskSnapshot model.
     """
 
     @abstractmethod
-    def get_result(self, task_id: str) -> Any:
+    def get_result(self, task_id: str) -> TaskSnapshot:
         raise NotImplementedError

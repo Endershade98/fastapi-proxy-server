@@ -1,13 +1,9 @@
-# tests/unit/application/logging/test_publish_event.py
-
 import pytest
 
-from app.application.logging.use_cases.publish_event import (
-    PublishEventUseCase,
-)
+from app.application.logging.use_cases.publish_event import PublishEventUseCase
 
 
-class FakeEventPublisher:
+class FakePublisher:
     def __init__(self):
         self.events = []
 
@@ -16,32 +12,30 @@ class FakeEventPublisher:
 
 
 @pytest.mark.asyncio
-async def test_publishes_event():
-    publisher = FakeEventPublisher()
+async def test_publishes_event_through_port():
+    publisher = FakePublisher()
+    event = {"type": "example", "payload": 123}
 
-    use_case = PublishEventUseCase(
-        publisher=publisher,
-    )
-
-    event = {
-        "event_type": "test",
-        "value": 123,
-    }
-
-    await use_case.execute(event)
+    await PublishEventUseCase(publisher).execute(event)
 
     assert publisher.events == [event]
 
 
 @pytest.mark.asyncio
-async def test_propagates_publisher_exception():
+async def test_rejects_none_event_without_publishing():
+    publisher = FakePublisher()
+
+    with pytest.raises(ValueError, match="event cannot be None"):
+        await PublishEventUseCase(publisher).execute(None)
+
+    assert publisher.events == []
+
+
+@pytest.mark.asyncio
+async def test_propagates_publisher_failure():
     class FailingPublisher:
         async def publish(self, event):
-            raise RuntimeError("publisher failed")
+            raise RuntimeError("publish failed")
 
-    use_case = PublishEventUseCase(
-        publisher=FailingPublisher(),
-    )
-
-    with pytest.raises(RuntimeError, match="publisher failed"):
-        await use_case.execute({"event": "test"})
+    with pytest.raises(RuntimeError, match="publish failed"):
+        await PublishEventUseCase(FailingPublisher()).execute({"type": "example"})

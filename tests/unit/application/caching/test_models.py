@@ -1,5 +1,4 @@
-# tests/unit/application/caching/test_models.py
-
+from dataclasses import FrozenInstanceError
 from datetime import datetime, timezone
 
 import pytest
@@ -7,79 +6,42 @@ import pytest
 from app.application.caching.models import CacheEntry, CacheResult
 
 
-def test_cache_entry_is_created():
+def test_cache_entry_preserves_its_values():
     created_at = datetime.now(timezone.utc)
+    entry = CacheEntry("resource:key", {"value": 1}, 60, created_at)
 
-    entry = CacheEntry(
-        key="test-key",
-        value={"foo": "bar"},
-        ttl_seconds=60,
-        created_at=created_at,
-    )
-
-    assert entry.key == "test-key"
-    assert entry.value == {"foo": "bar"}
+    assert entry.key == "resource:key"
+    assert entry.value == {"value": 1}
     assert entry.ttl_seconds == 60
-    assert entry.created_at == created_at
+    assert entry.created_at is created_at
 
 
-def test_cache_entry_rejects_empty_key():
+@pytest.mark.parametrize("key", ["", "   ", None])
+def test_cache_entry_rejects_empty_or_non_string_key(key):
     with pytest.raises(ValueError):
-        CacheEntry(
-            key="",
-            value="value",
-            ttl_seconds=60,
-            created_at=datetime.now(timezone.utc),
-        )
+        CacheEntry(key, "value", 60, datetime.now(timezone.utc))
 
 
-def test_cache_entry_rejects_non_positive_ttl():
-    for ttl in (0, -1):
-        with pytest.raises(ValueError):
-            CacheEntry(
-                key="test",
-                value="value",
-                ttl_seconds=ttl,
-                created_at=datetime.now(timezone.utc),
-            )
-
-"""
-def test_cache_entry_requires_timezone_aware_datetime():
+@pytest.mark.parametrize("ttl", [0, -1, True, 1.5, "60"])
+def test_cache_entry_rejects_invalid_ttl(ttl):
     with pytest.raises(ValueError):
-        CacheEntry(
-            key="test",
-            value="value",
-            ttl_seconds=60,
-            created_at=datetime.now(),
-        )
-"""
+        CacheEntry("key", "value", ttl, datetime.now(timezone.utc))
+
+
+def test_cache_entry_requires_datetime():
+    with pytest.raises(TypeError):
+        CacheEntry("key", "value", 60, "2026-01-01")
+
 
 def test_cache_entry_is_immutable():
-    entry = CacheEntry(
-        key="test",
-        value="value",
-        ttl_seconds=60,
-        created_at=datetime.now(timezone.utc),
-    )
+    entry = CacheEntry("key", "value", 60, datetime.now(timezone.utc))
 
-    with pytest.raises(AttributeError):
+    with pytest.raises(FrozenInstanceError):
         entry.key = "other"
 
 
-def test_cache_result_from_cache():
-    result = CacheResult(
-        value={"foo": "bar"},
-        from_cache=True,
-    )
+def test_cache_result_preserves_value_and_cache_origin():
+    result = CacheResult({"cached": True}, True)
 
-    assert result.value == {"foo": "bar"}
+    assert result.value == {"cached": True}
     assert result.from_cache is True
-
-
-def test_cache_result_not_from_cache():
-    result = CacheResult(
-        value={"foo": "bar"},
-        from_cache=False,
-    )
-
-    assert result.from_cache is False

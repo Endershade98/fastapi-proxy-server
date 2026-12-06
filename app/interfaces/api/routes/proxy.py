@@ -16,7 +16,6 @@ from app.interfaces.api.schemas.proxy import (
     ProxyResponseSchema,
 )
 
-
 router = APIRouter()
 
 

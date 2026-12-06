@@ -1,8 +1,8 @@
 # app/interfaces/api/router.py
 
 from fastapi import APIRouter
-from app.interfaces.api.routes import proxy
-from app.interfaces.api.routes import tasks
+
+from app.interfaces.api.routes import proxy, tasks
 
 router = APIRouter()
 

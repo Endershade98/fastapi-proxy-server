@@ -1,7 +1,9 @@
 # app/config/settings.py
 
-import os 
+import os
+
 from pydantic_settings import BaseSettings
+
 
 class Settings(BaseSettings):
     # REDIS SETTINGS

@@ -1,12 +1,11 @@
 # app/interfaces/api/schemas/proxy.py
 
-from pydantic import BaseModel, HttpUrl
 from typing import Any
 
 from pydantic import (
     BaseModel,
-    HttpUrl,
     Field,
+    HttpUrl,
 )
 
 

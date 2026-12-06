@@ -1,13 +1,14 @@
 # app/main.py
 
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
-from app.bootstrap.container import get_rate_limit_use_case, get_event_publisher
-from app.interfaces.middleware.rate_limiter import RateLimiterMiddleware
-from app.interfaces.api.router import router
+from app.bootstrap.container import get_event_publisher, get_rate_limit_use_case
 from app.bootstrap.dummies import DummyEventPublisher
 from app.infrastructure.cache.redis_client import RedisClient
+from app.interfaces.api.router import router
+from app.interfaces.middleware.rate_limiter import RateLimiterMiddleware
 
 
 def create_app(testing: bool = False):

@@ -1,9 +1,6 @@
-# app/application/caching/models.py
-
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Generic, TypeVar
-
 
 T = TypeVar("T")
 
@@ -11,9 +8,9 @@ T = TypeVar("T")
 @dataclass(frozen=True, slots=True)
 class CacheEntry(Generic[T]):
     """
-    Application-level representation of a cached value.
+    Application representation of a cached value.
 
-    Expiration semantics are owned by the cache adapter.
+    The cache adapter is responsible for persistence and expiration.
     """
 
     key: str
@@ -22,18 +19,23 @@ class CacheEntry(Generic[T]):
     created_at: datetime
 
     def __post_init__(self) -> None:
-        if not self.key:
+        if not isinstance(self.key, str) or not self.key.strip():
             raise ValueError("Cache key cannot be empty")
 
-        if self.ttl_seconds <= 0:
-            raise ValueError("ttl_seconds must be greater than zero")
+        if (
+            isinstance(self.ttl_seconds, bool)
+            or not isinstance(self.ttl_seconds, int)
+            or self.ttl_seconds <= 0
+        ):
+            raise ValueError("ttl_seconds must be a positive integer")
+
+        if not isinstance(self.created_at, datetime):
+            raise TypeError("created_at must be a datetime")
 
 
 @dataclass(frozen=True, slots=True)
 class CacheResult(Generic[T]):
-    """
-    Result returned by the cache use case.
-    """
+    """Result of a cache-aside operation."""
 
     value: T
     from_cache: bool

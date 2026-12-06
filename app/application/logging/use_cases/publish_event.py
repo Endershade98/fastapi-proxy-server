@@ -1,14 +1,20 @@
-# app/application/logging/use_cases/publish_event.py
-
-from dataclasses import dataclass
 from typing import Any
 
 from app.application.ports.event_publisher import EventPublisherPort
 
 
-@dataclass
 class PublishEventUseCase:
-    publisher: EventPublisherPort
+    """
+    Publishes an application or domain event through the configured port.
+
+    Event serialization and persistence belong to infrastructure adapters.
+    """
+
+    def __init__(self, publisher: EventPublisherPort) -> None:
+        self._publisher = publisher
 
     async def execute(self, event: Any) -> None:
-        await self.publisher.publish(event)
+        if event is None:
+            raise ValueError("event cannot be None")
+
+        await self._publisher.publish(event)

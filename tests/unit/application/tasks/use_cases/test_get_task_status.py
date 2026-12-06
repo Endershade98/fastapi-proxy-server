@@ -1,119 +1,98 @@
-# tests/unit/application/tasks/use_cases/test_get_task_status.py
+import pytest
 
+from app.application.tasks.models import TaskSnapshot, TaskStatus
 from app.application.tasks.use_cases.get_task_status import (
     GetTaskStatusUseCase,
+    TaskStatusResult,
 )
-from app.application.tasks import TaskResult, TaskStatus
+from app.application.tasks.use_cases.get_task_status import GetTaskStatusUseCase
 
 
 class FakeTaskReader:
-    def __init__(self, result: TaskResult):
-        self.result = result
+    def __init__(self, snapshot):
+        self.snapshot = snapshot
         self.calls = []
 
-    def get(self, task_id: str) -> TaskResult:
+    def get_result(self, task_id):
         self.calls.append(task_id)
-        return self.result
+        return self.snapshot
 
 
-def test_returns_pending_task():
-    reader = FakeTaskReader(
-        TaskResult(
-            task_id="task-1",
-            status=TaskStatus.PENDING,
-            result=None,
-            ready=False,
-        )
-    )
+def test_returns_pending_task_without_result():
+    reader = FakeTaskReader(TaskSnapshot("task-1", TaskStatus.PENDING, None, False))
 
-    use_case = GetTaskStatusUseCase(
-        task_reader=reader,
-    )
+    result = GetTaskStatusUseCase(reader).execute("task-1")
 
-    result = use_case.execute("task-1")
-
-    assert result.task_id == "task-1"
-    assert result.status == "pending"
-    assert result.result is None
-
+    assert result == TaskStatusResult("task-1", TaskStatus.PENDING, None)
     assert reader.calls == ["task-1"]
 
 
-def test_returns_started_task():
+@pytest.mark.parametrize(
+    "status",
+    [
+        TaskStatus.RECEIVED,
+        TaskStatus.STARTED,
+        TaskStatus.RETRY,
+        TaskStatus.FAILURE,
+        TaskStatus.REVOKED,
+        TaskStatus.UNKNOWN,
+    ],
+)
+def test_does_not_expose_result_for_non_success_statuses_even_if_ready(status):
     reader = FakeTaskReader(
-        TaskResult(
-            task_id="task-1",
-            status=TaskStatus.STARTED,
-            result=None,
-            ready=False,
-        )
+        TaskSnapshot("task-1", status, {"private": "data"}, True)
     )
 
-    use_case = GetTaskStatusUseCase(
-        task_reader=reader,
-    )
+    result = GetTaskStatusUseCase(reader).execute("task-1")
 
-    result = use_case.execute("task-1")
-
-    assert result.status == "started"
+    assert result.status is status
     assert result.result is None
 
 
-def test_returns_success_result():
+def test_does_not_expose_result_when_success_is_not_ready():
     reader = FakeTaskReader(
-        TaskResult(
-            task_id="task-1",
-            status=TaskStatus.SUCCESS,
-            result={"value": 42},
-            ready=True,
-        )
+        TaskSnapshot("task-1", TaskStatus.SUCCESS, {"value": 42}, False)
     )
 
-    use_case = GetTaskStatusUseCase(
-        task_reader=reader,
+    result = GetTaskStatusUseCase(reader).execute("task-1")
+
+    assert result.status is TaskStatus.SUCCESS
+    assert result.result is None
+
+
+def test_exposes_result_only_for_ready_successful_task():
+    reader = FakeTaskReader(
+        TaskSnapshot("task-1", TaskStatus.SUCCESS, {"value": 42}, True)
     )
 
-    result = use_case.execute("task-1")
+    result = GetTaskStatusUseCase(reader).execute("task-1")
 
     assert result.task_id == "task-1"
-    assert result.status == "success"
+    assert result.status is TaskStatus.SUCCESS
     assert result.result == {"value": 42}
 
 
-def test_does_not_expose_result_when_task_is_not_ready():
-    reader = FakeTaskReader(
-        TaskResult(
-            task_id="task-1",
-            status=TaskStatus.FAILURE,
-            result={"secret": "should-not-be-returned"},
-            ready=False,
-        )
-    )
+@pytest.mark.parametrize("task_id", ["", "   ", None])
+def test_rejects_empty_task_id_before_calling_reader(task_id):
+    reader = FakeTaskReader(TaskSnapshot("valid-id", TaskStatus.PENDING, None, False))
 
-    use_case = GetTaskStatusUseCase(
-        task_reader=reader,
-    )
+    with pytest.raises(ValueError, match="task_id is required"):
+        GetTaskStatusUseCase(reader).execute(task_id)
 
-    result = use_case.execute("task-1")
-
-    assert result.status == "failure"
-    assert result.result is None
+    assert reader.calls == []
 
 
-def test_preserves_task_id():
-    reader = FakeTaskReader(
-        TaskResult(
-            task_id="abc-123",
-            status=TaskStatus.SUCCESS,
-            result="done",
-            ready=True,
-        )
-    )
+def test_rejects_snapshot_for_different_task_id():
+    reader = FakeTaskReader(TaskSnapshot("other-id", TaskStatus.PENDING, None, False))
 
-    use_case = GetTaskStatusUseCase(
-        task_reader=reader,
-    )
+    with pytest.raises(ValueError, match="different task"):
+        GetTaskStatusUseCase(reader).execute("requested-id")
 
-    result = use_case.execute("abc-123")
 
-    assert result.task_id == "abc-123"
+def test_propagates_reader_failure():
+    class FailingReader:
+        def get_result(self, task_id):
+            raise RuntimeError("task backend unavailable")
+
+    with pytest.raises(RuntimeError, match="task backend unavailable"):
+        GetTaskStatusUseCase(FailingReader()).execute("task-1")
