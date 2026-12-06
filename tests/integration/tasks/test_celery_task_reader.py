@@ -1,6 +1,5 @@
 # tests/integration/tasks/test_celery_task_reader.py
 
-import pytest
 
 from app.application.tasks import TaskStatus
 from app.infrastructure.celery.celery_app import celery_app

@@ -1,16 +1,24 @@
-# tests/unit/application/security/dtos/test_rate_limit_result.py
+from dataclasses import FrozenInstanceError
+
+import pytest
 
 from app.application.security.dtos.rate_limit_result import RateLimitResult
 
 
-def test_rate_limit_result():
-    result = RateLimitResult(
-        allowed=True,
-        limit=100,
-        remaining=99,
-        retry_after_seconds=0,
-        window_seconds=60,
-    )
+def valid_result(**overrides):
+    values = {
+        "allowed": True,
+        "limit": 100,
+        "remaining": 99,
+        "retry_after_seconds": 0,
+        "window_seconds": 60,
+    }
+    values.update(overrides)
+    return RateLimitResult(**values)
+
+
+def test_rate_limit_result_exposes_all_fields():
+    result = valid_result()
 
     assert result.allowed is True
     assert result.limit == 100
@@ -19,18 +27,22 @@ def test_rate_limit_result():
     assert result.window_seconds == 60
 
 
-def test_rate_limit_result_is_immutable():
-    result = RateLimitResult(
-        allowed=True,
-        limit=100,
-        remaining=99,
-        retry_after_seconds=0,
-        window_seconds=60,
-    )
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("limit", 0),
+        ("remaining", -1),
+        ("retry_after_seconds", -1),
+        ("window_seconds", 0),
+    ],
+)
+def test_rate_limit_result_rejects_invalid_numeric_bounds(field, value):
+    with pytest.raises(ValueError):
+        valid_result(**{field: value})
 
-    try:
+
+def test_rate_limit_result_is_immutable():
+    result = valid_result()
+
+    with pytest.raises(FrozenInstanceError):
         result.allowed = False
-    except AttributeError:
-        pass
-    else:
-        raise AssertionError("RateLimitResult must be immutable")

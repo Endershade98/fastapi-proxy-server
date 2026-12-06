@@ -1,17 +1,18 @@
-# app/application/ports/task_dispatcher.py
-
 from abc import ABC, abstractmethod
+from typing import Any
 
 
 class TaskDispatcherPort(ABC):
     """
-    Application port for asynchronous task dispatching.
+    Outbound port for dispatching asynchronous tasks.
+
+    The application contract does not expose a specific task broker.
     """
 
     @abstractmethod
     async def dispatch(
         self,
         task: str,
-        payload: dict,
+        payload: dict[str, Any],
     ) -> str:
         raise NotImplementedError

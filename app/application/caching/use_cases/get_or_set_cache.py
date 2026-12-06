@@ -1,35 +1,48 @@
-# app/application/caching/use_cases/get_or_set_cache.py
-
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable
+from typing import Awaitable, Callable, TypeVar
 
-from app.application.caching.models import (
-    CacheEntry,
-    CacheResult,
-)
+from app.application.caching.models import CacheEntry, CacheResult
 from app.application.ports.cache import CachePort
+
+T = TypeVar("T")
 
 
 class GetOrSetCacheUseCase:
     """
-    Application use case implementing cache-aside behavior.
+    Implements the cache-aside application workflow.
+
+    A cache hit returns the stored value.
+    A cache miss invokes the supplier and stores its result.
     """
 
-    def __init__(self, cache: CachePort):
+    def __init__(self, cache: CachePort) -> None:
         self._cache = cache
 
     async def execute(
         self,
         key: str,
-        supplier: Callable[[], Awaitable[Any]],
+        supplier: Callable[[], Awaitable[T]],
         ttl_seconds: int = 60,
-    ) -> CacheResult[Any]:
+    ) -> CacheResult[T]:
 
-        cached = await self._cache.get(key)
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("Cache key cannot be empty")
 
-        if cached is not None:
+        if (
+            isinstance(ttl_seconds, bool)
+            or not isinstance(ttl_seconds, int)
+            or ttl_seconds <= 0
+        ):
+            raise ValueError("ttl_seconds must be a positive integer")
+
+        if not callable(supplier):
+            raise TypeError("supplier must be callable")
+
+        cached_entry = await self._cache.get(key)
+
+        if cached_entry is not None:
             return CacheResult(
-                value=cached.value,
+                value=cached_entry.value,
                 from_cache=True,
             )
 

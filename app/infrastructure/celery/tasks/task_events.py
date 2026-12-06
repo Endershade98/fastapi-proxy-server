@@ -1,8 +1,9 @@
 # app/infrastructure/celery/tasks/task_events.py
 
+from datetime import datetime, timezone
+
 from app.infrastructure.celery.celery_app import celery_app
 from app.infrastructure.db.mongodb import get_mongo
-from datetime import datetime, timezone
 
 
 async def _write(event: dict):

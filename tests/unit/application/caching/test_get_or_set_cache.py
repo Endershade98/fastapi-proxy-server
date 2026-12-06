@@ -1,100 +1,80 @@
-# tests/unit/application/caching/test_get_or_set_cache.py
-
 from datetime import datetime, timezone
 
 import pytest
 
 from app.application.caching.models import CacheEntry
-from app.application.caching.use_cases.get_or_set_cache import (
-    GetOrSetCacheUseCase,
-)
+from app.application.caching.use_cases.get_or_set_cache import GetOrSetCacheUseCase
 
 
 class FakeCache:
     def __init__(self):
-        self.entries: dict[str, CacheEntry] = {}
+        self.entries = {}
         self.get_calls = []
         self.set_calls = []
+        self.delete_calls = []
 
-    async def get(self, key: str):
+    async def get(self, key):
         self.get_calls.append(key)
         return self.entries.get(key)
 
-    async def set(self, entry: CacheEntry):
+    async def set(self, entry):
         self.set_calls.append(entry)
         self.entries[entry.key] = entry
 
-    async def delete(self, key: str):
+    async def delete(self, key):
+        self.delete_calls.append(key)
         self.entries.pop(key, None)
 
 
 @pytest.mark.asyncio
-async def test_returns_cached_value_without_calling_supplier():
+async def test_cache_hit_returns_value_without_calling_supplier_or_writing():
     cache = FakeCache()
-
     cache.entries["key"] = CacheEntry(
-        key="key",
-        value={"cached": True},
-        ttl_seconds=60,
-        created_at=datetime.now(timezone.utc),
+        "key", {"source": "cache"}, 60, datetime.now(timezone.utc)
     )
-
-    use_case = GetOrSetCacheUseCase(cache=cache)
-
-    supplier_called = False
+    use_case = GetOrSetCacheUseCase(cache)
+    supplier_calls = 0
 
     async def supplier():
-        nonlocal supplier_called
-        supplier_called = True
-        return {"cached": False}
+        nonlocal supplier_calls
+        supplier_calls += 1
+        return {"source": "remote"}
 
-    result = await use_case.execute(
-        key="key",
-        supplier=supplier,
-        ttl_seconds=60,
-    )
+    result = await use_case.execute("key", supplier, 30)
 
-    assert result.value == {"cached": True}
+    assert result.value == {"source": "cache"}
     assert result.from_cache is True
-    assert supplier_called is False
-
+    assert supplier_calls == 0
     assert cache.get_calls == ["key"]
     assert cache.set_calls == []
 
 
 @pytest.mark.asyncio
-async def test_calls_supplier_on_cache_miss():
+async def test_cache_miss_loads_and_stores_value():
     cache = FakeCache()
-
-    use_case = GetOrSetCacheUseCase(cache=cache)
+    use_case = GetOrSetCacheUseCase(cache)
 
     async def supplier():
-        return {"value": 123}
+        return {"source": "remote"}
 
-    result = await use_case.execute(
-        key="key",
-        supplier=supplier,
-        ttl_seconds=60,
-    )
+    result = await use_case.execute("key", supplier, 45)
 
-    assert result.value == {"value": 123}
+    assert result.value == {"source": "remote"}
     assert result.from_cache is False
-
     assert cache.get_calls == ["key"]
     assert len(cache.set_calls) == 1
 
     stored = cache.set_calls[0]
-
     assert stored.key == "key"
-    assert stored.value == {"value": 123}
-    assert stored.ttl_seconds == 60
+    assert stored.value == {"source": "remote"}
+    assert stored.ttl_seconds == 45
+    assert stored.created_at.tzinfo is not None
 
 
 @pytest.mark.asyncio
-async def test_supplier_is_called_only_once_on_single_execution():
+async def test_supplier_is_invoked_once_on_cache_miss():
     cache = FakeCache()
-    use_case = GetOrSetCacheUseCase(cache=cache)
-
+    use_case = GetOrSetCacheUseCase(cache)
     calls = 0
 
     async def supplier():
@@ -102,45 +82,83 @@ async def test_supplier_is_called_only_once_on_single_execution():
         calls += 1
         return "value"
 
-    await use_case.execute(
-        key="key",
-        supplier=supplier,
-        ttl_seconds=60,
-    )
+    await use_case.execute("key", supplier)
 
     assert calls == 1
 
 
 @pytest.mark.asyncio
-async def test_propagates_supplier_exception():
+async def test_supplier_exception_is_propagated_and_nothing_is_cached():
     cache = FakeCache()
-    use_case = GetOrSetCacheUseCase(cache=cache)
+    use_case = GetOrSetCacheUseCase(cache)
 
     async def supplier():
-        raise RuntimeError("remote service failed")
+        raise RuntimeError("remote failure")
 
-    with pytest.raises(RuntimeError, match="remote service failed"):
-        await use_case.execute(
-            key="key",
-            supplier=supplier,
-            ttl_seconds=60,
-        )
+    with pytest.raises(RuntimeError, match="remote failure"):
+        await use_case.execute("key", supplier)
 
     assert cache.set_calls == []
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("ttl", [0, -1])
-async def test_rejects_invalid_ttl(ttl):
+async def test_cache_read_exception_is_propagated():
+    class FailingCache(FakeCache):
+        async def get(self, key):
+            raise RuntimeError("cache read failed")
+
+    async def supplier():
+        return "value"
+
+    with pytest.raises(RuntimeError, match="cache read failed"):
+        await GetOrSetCacheUseCase(FailingCache()).execute("key", supplier)
+
+@pytest.mark.asyncio
+async def test_cache_write_exception_is_propagated():
+    class FailingCache(FakeCache):
+        async def set(self, entry):
+            raise RuntimeError("cache write failed")
+
+    async def supplier():
+        return "value"
+
+    with pytest.raises(RuntimeError, match="cache write failed"):
+        await GetOrSetCacheUseCase(FailingCache()).execute("key", supplier)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key", ["", "   ", None])
+async def test_rejects_invalid_key_before_accessing_cache(key):
     cache = FakeCache()
-    use_case = GetOrSetCacheUseCase(cache=cache)
 
     async def supplier():
         return "value"
 
     with pytest.raises(ValueError):
-        await use_case.execute(
-            key="key",
-            supplier=supplier,
-            ttl_seconds=ttl,
-        )
+        await GetOrSetCacheUseCase(cache).execute(key, supplier)
+
+    assert cache.get_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ttl", [0, -1, True, 1.5, "60"])
+async def test_rejects_invalid_ttl_before_accessing_cache(ttl):
+    cache = FakeCache()
+
+    async def supplier():
+        return "value"
+
+    with pytest.raises(ValueError):
+        await GetOrSetCacheUseCase(cache).execute("key", supplier, ttl)
+
+    assert cache.get_calls == []
+
+
+@pytest.mark.asyncio
+async def test_rejects_non_callable_supplier():
+    cache = FakeCache()
+
+    with pytest.raises(TypeError, match="supplier must be callable"):
+        await GetOrSetCacheUseCase(cache).execute("key", None)
+
+    assert cache.get_calls == []

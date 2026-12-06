@@ -1,6 +1,7 @@
 # app/infrastructure/db/mongodb.py
 
 from motor.motor_asyncio import AsyncIOMotorClient
+
 from app.config.settings import settings
 
 

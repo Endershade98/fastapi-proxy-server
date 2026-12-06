@@ -1,15 +1,14 @@
-# app/application/ports/rate_limiter.py
-
 from abc import ABC, abstractmethod
 
 
 class RateLimiterPort(ABC):
     """
-    Application port for rate-limit state management.
+    Outbound port for rate-limit counter storage.
 
-    The application knows that it can increment a counter.
-    It does not know whether the implementation uses Redis,
-    another datastore, or an in-memory mechanism.
+    The implementation must increment the counter and establish its
+    expiration according to the supplied window.
+
+    The application does not know which storage technology is used.
     """
 
     @abstractmethod

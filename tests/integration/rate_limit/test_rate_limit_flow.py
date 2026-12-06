@@ -2,10 +2,10 @@
 
 import pytest
 
+from app.infrastructure.cache.redis_client import RedisClient
 from app.infrastructure.rate_limiter.redis_rate_limiter import (
     RedisRateLimiter,
 )
-from app.infrastructure.cache.redis_client import RedisClient
 
 
 @pytest.mark.asyncio

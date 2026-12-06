@@ -2,8 +2,8 @@
 
 from fastapi import APIRouter, Depends
 
-from app.bootstrap.container import get_task_status_use_case
 from app.application.tasks.use_cases.get_task_status import GetTaskStatusUseCase
+from app.bootstrap.container import get_task_status_use_case
 from app.interfaces.api.schemas.tasks import TaskStatusResponseSchema
 
 router = APIRouter()

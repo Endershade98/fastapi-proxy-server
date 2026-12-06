@@ -1,14 +1,13 @@
-# app/application/ports/remote_resource.py
-
 from abc import ABC, abstractmethod
 from typing import Any
 
 
 class RemoteResourcePort(ABC):
     """
-    Application port for retrieving resources from remote systems.
+    Outbound port for retrieving remote resources.
 
-    HTTP, external APIs and other protocols are infrastructure concerns.
+    HTTP clients and external communication protocols belong to
+    infrastructure.
     """
 
     @abstractmethod

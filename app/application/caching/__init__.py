@@ -1,4 +1,4 @@
-from .models import CacheEntry, CacheResult
+from app.application.caching.models import CacheEntry, CacheResult
 
 __all__ = [
     "CacheEntry",
