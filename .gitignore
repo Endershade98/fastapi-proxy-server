@@ -209,3 +209,7 @@ __marimo__/
 .vscode
 .vscode/launch.json
 *.rdb
+
+logs/
+
+scripts/
