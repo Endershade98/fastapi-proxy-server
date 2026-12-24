@@ -129,7 +129,7 @@ pytest
 
 ### Running the Application
 ```bash
-uvicorn app.main:app --reload
+uvicorn app.main:create_app --factory --reload
 ```
 # Design Goals
 
