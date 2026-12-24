@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.bootstrap.container import get_rate_limit_use_case
+from app.bootstrap.dummies import DummyEventPublisher
 from app.infrastructure.cache.redis_client import RedisClient
 from app.interfaces.api.router import router
 from app.interfaces.middleware.rate_limiter import (
@@ -10,7 +11,7 @@ from app.interfaces.middleware.rate_limiter import (
 )
 
 
-def create_app(testing: bool = False):
+def create_app(testing: bool = False) -> FastAPI:
 
     redis_client = RedisClient()
 
@@ -26,7 +27,15 @@ def create_app(testing: bool = False):
 
     app = FastAPI(lifespan=lifespan)
 
-    rate_limit_use_case = get_rate_limit_use_case()
+    publisher = (
+        DummyEventPublisher()
+        if testing
+        else None
+    )
+
+    rate_limit_use_case = get_rate_limit_use_case(
+        event_publisher=publisher,
+    )
 
     app.add_middleware(
         RateLimiterMiddleware,
