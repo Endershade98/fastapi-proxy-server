@@ -43,6 +43,9 @@ from app.infrastructure.tasks.celery_task_reader import (
     CeleryTaskReader,
 )
 
+from app.application.ports.event_publisher import (
+    EventPublisherPort,
+)
 
 @lru_cache
 def get_redis_client() -> RedisClient:
@@ -103,10 +106,26 @@ def get_forward_proxy_use_case() -> ForwardProxyRequestUseCase:
     )
 
 
-def get_rate_limit_use_case() -> EnforceRateLimitUseCase:
+def get_rate_limit_use_case(
+    event_publisher: EventPublisherPort | None = None,
+) -> EnforceRateLimitUseCase:
+    """
+    Build the rate-limit use case with its required dependencies.
+
+    An explicit event publisher may be supplied by the
+    application factory or by an isolated execution environment.
+    """
+
+    publisher = (
+        get_event_publisher()
+        if event_publisher is None
+        else event_publisher
+    )
+
     return EnforceRateLimitUseCase(
-        repository=get_rate_limiter_repository(),
+        rate_limiter=get_rate_limiter_repository(),
         policy=get_rate_limit_policy(),
+        event_publisher=publisher,
     )
 
 
