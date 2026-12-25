@@ -2,9 +2,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.bootstrap.container import get_rate_limit_use_case
+from app.bootstrap.container import (
+    close_redis_resources,
+    get_rate_limit_use_case,
+)
 from app.bootstrap.dummies import DummyEventPublisher
-from app.infrastructure.cache.redis_client import RedisClient
 from app.interfaces.api.router import router
 from app.interfaces.middleware.rate_limiter import (
     RateLimiterMiddleware,
@@ -13,17 +15,12 @@ from app.interfaces.middleware.rate_limiter import (
 
 def create_app(testing: bool = False) -> FastAPI:
 
-    redis_client = RedisClient()
-
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        yield
-
-        # CLEAN SHUTDOWN
         try:
-            await redis_client.close()
-        except Exception:
-            pass
+            yield
+        finally:
+            await close_redis_resources()
 
     app = FastAPI(lifespan=lifespan)
 

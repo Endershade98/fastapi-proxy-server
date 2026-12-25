@@ -59,6 +59,17 @@ def get_cache_service() -> CacheService:
     )
 
 
+async def close_redis_resources() -> None:
+    """Release the shared Redis client and invalidate dependent factories."""
+    try:
+        if get_redis_client.cache_info().currsize:
+            await get_redis_client().close()
+    finally:
+        get_cache_service.cache_clear()
+        get_rate_limiter_repository.cache_clear()
+        get_redis_client.cache_clear()
+
+
 @lru_cache
 def get_http_client() -> HttpClient:
     return HttpClient()

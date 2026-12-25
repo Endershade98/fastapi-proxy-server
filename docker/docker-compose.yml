@@ -1,35 +1,46 @@
-version: "3.9"
+name: fastapi-proxy-server
 
 services:
   web:
-    build: .
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
     container_name: proxy_server
     restart: always
-    env_file: .env
+    env_file: ../.env
     ports:
-      - "8000:8000"
+      - "127.0.0.1:18080:8000"
     depends_on:
       - redis
       - postgres
     volumes:
-      - .:/app
-    command: >
-      sh -c "uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --reload"
+      - ..:/app
+    command:
+      - uvicorn
+      - app.main:create_app
+      - --factory
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8000"
+      - --reload
 
   redis:
     image: redis:7-alpine
     container_name: proxy_redis
     ports:
-      - "${REDIS_PORT}:6379"
+      - "127.0.0.1:16379:6379"
 
   celery:
-    build: .
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
     container_name: proxy_celery
     command: celery -A app.infrastructure.celery.celery_app worker --loglevel=info
     depends_on:
       - redis
       - postgres
-    env_file: .env
+    env_file: ../.env
 
   postgres:
     image: postgres:16-alpine
@@ -39,7 +50,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:15432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
 

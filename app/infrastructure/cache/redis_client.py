@@ -62,4 +62,4 @@ class RedisClient:
         await self.redis.delete(key)
 
     async def close(self) -> None:
-        await self.redis.close()
+        await self.redis.aclose()
