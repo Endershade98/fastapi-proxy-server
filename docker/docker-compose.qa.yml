@@ -1,0 +1,26 @@
+services:
+  web:
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_URL: redis://redis:6379
+      CELERY_BROKER_URL: redis://redis:6379
+      CELERY_RESULT_BACKEND: redis://redis:6379
+      POSTGRES_DATABASE_HOST: postgres
+      POSTGRES_DATABASE_PORT: "5432"
+      POSTGRES_DATABASE_USER: ${POSTGRES_USER:?required}
+      POSTGRES_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_DATABASE_NAME: ${POSTGRES_DB:?required}
+
+  celery:
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_URL: redis://redis:6379
+      CELERY_BROKER_URL: redis://redis:6379
+      CELERY_RESULT_BACKEND: redis://redis:6379
+      POSTGRES_DATABASE_HOST: postgres
+      POSTGRES_DATABASE_PORT: "5432"
+      POSTGRES_DATABASE_USER: ${POSTGRES_USER:?required}
+      POSTGRES_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_DATABASE_NAME: ${POSTGRES_DB:?required}

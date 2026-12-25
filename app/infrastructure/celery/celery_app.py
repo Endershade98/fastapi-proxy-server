@@ -1,13 +1,18 @@
-# app/infrastructure/celery/celery_app.py
-
 from celery import Celery
 
 from app.config.settings import settings
 
+
 celery_app = Celery(
     "proxy_tasks",
     broker=settings.REDIS_URL,
-    backend=settings.REDIS_URL
+    backend=settings.REDIS_URL,
+    include=[
+        "app.infrastructure.celery.tasks.task_events",
+        "app.infrastructure.celery.tasks.log_tasks",
+        "app.infrastructure.celery.tasks.cache_tasks",
+        "app.infrastructure.celery.tasks.retry_tasks",
+    ],
 )
 
 celery_app.conf.update(
