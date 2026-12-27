@@ -1,26 +1,14 @@
-services:
-  web:
-    environment:
-      REDIS_HOST: redis
-      REDIS_PORT: "6379"
-      REDIS_URL: redis://redis:6379
-      CELERY_BROKER_URL: redis://redis:6379
-      CELERY_RESULT_BACKEND: redis://redis:6379
-      POSTGRES_DATABASE_HOST: postgres
-      POSTGRES_DATABASE_PORT: "5432"
-      POSTGRES_DATABASE_USER: ${POSTGRES_USER:?required}
-      POSTGRES_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?required}
-      POSTGRES_DATABASE_NAME: ${POSTGRES_DB:?required}
+name: fastapi-proxy-server-qa
 
-  celery:
-    environment:
-      REDIS_HOST: redis
-      REDIS_PORT: "6379"
-      REDIS_URL: redis://redis:6379
-      CELERY_BROKER_URL: redis://redis:6379
-      CELERY_RESULT_BACKEND: redis://redis:6379
-      POSTGRES_DATABASE_HOST: postgres
-      POSTGRES_DATABASE_PORT: "5432"
-      POSTGRES_DATABASE_USER: ${POSTGRES_USER:?required}
-      POSTGRES_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?required}
-      POSTGRES_DATABASE_NAME: ${POSTGRES_DB:?required}
+services:
+  redis:
+    image: redis:7-alpine
+
+    ports:
+      - "127.0.0.1:${QA_REDIS_PORT:-26379}:6379"
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
