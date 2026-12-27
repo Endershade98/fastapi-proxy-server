@@ -1,0 +1,195 @@
+name: fastapi-proxy-server
+
+x-app-environment: &app-environment
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_URL: redis://redis:6379/0
+
+  CELERY_BROKER_URL: redis://redis:6379/1
+  CELERY_RESULT_BACKEND: redis://redis:6379/2
+
+  RATE_LIMIT_REQUESTS: "${RATE_LIMIT_REQUESTS:-100}"
+  RATE_LIMIT_WINDOW: "${RATE_LIMIT_WINDOW:-60}"
+
+  MONGO_DATABASE_HOST: mongo
+  MONGO_DATABASE_PORT: "27017"
+  MONGO_DATABASE_NAME: "${MONGO_DATABASE_NAME:?MONGO_DATABASE_NAME is required}"
+  MONGO_DATABASE_USER: "${MONGO_DATABASE_USER:?MONGO_DATABASE_USER is required}"
+  MONGO_DATABASE_PASSWORD: "${MONGO_DATABASE_PASSWORD:?MONGO_DATABASE_PASSWORD is required}"
+
+  POSTGRES_DATABASE_HOST: postgres
+  POSTGRES_DATABASE_PORT: "5432"
+  POSTGRES_DATABASE_NAME: "${POSTGRES_DATABASE_NAME:?POSTGRES_DATABASE_NAME is required}"
+  POSTGRES_DATABASE_USER: "${POSTGRES_DATABASE_USER:?POSTGRES_DATABASE_USER is required}"
+  POSTGRES_DATABASE_PASSWORD: "${POSTGRES_DATABASE_PASSWORD:?POSTGRES_DATABASE_PASSWORD is required}"
+
+  KEY_SECRET: "${KEY_SECRET:?KEY_SECRET is required}"
+  DEBUG: "false"
+  USE_CELERY: "true"
+
+x-app-build: &app-build
+  context: .
+  dockerfile: docker/Dockerfile
+
+services:
+  web:
+    image: fastapi-proxy-server:local
+    build: *app-build
+    environment: *app-environment
+
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import socket; socket.create_connection(('127.0.0.1', 8000), timeout=3).close()"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+    networks:
+      - backend
+
+  celery:
+    image: fastapi-proxy-server:local
+    build: *app-build
+    environment: *app-environment
+
+    command:
+      - celery
+      - -A
+      - app.infrastructure.celery.celery_app
+      - worker
+      - --loglevel=INFO
+      - --concurrency=${CELERY_CONCURRENCY:-2}
+
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'celery -A app.infrastructure.celery.celery_app inspect ping --destination "celery@$$HOSTNAME" --timeout=5'
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+
+    restart: unless-stopped
+    stop_grace_period: 60s
+
+    networks:
+      - backend
+
+  redis:
+    image: redis:7-alpine
+
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+
+    volumes:
+      - redis_data:/data
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    restart: unless-stopped
+
+    networks:
+      - backend
+
+  postgres:
+    image: postgres:16-alpine
+
+    environment:
+      POSTGRES_DB: "${POSTGRES_DATABASE_NAME:?POSTGRES_DATABASE_NAME is required}"
+      POSTGRES_USER: "${POSTGRES_DATABASE_USER:?POSTGRES_DATABASE_USER is required}"
+      POSTGRES_PASSWORD: "${POSTGRES_DATABASE_PASSWORD:?POSTGRES_DATABASE_PASSWORD is required}"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    restart: unless-stopped
+
+    networks:
+      - backend
+
+  mongo:
+    image: mongo:8.0
+
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: "${MONGO_ROOT_USER:?MONGO_ROOT_USER is required}"
+      MONGO_INITDB_ROOT_PASSWORD: "${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD is required}"
+      MONGO_INITDB_DATABASE: "${MONGO_DATABASE_NAME:?MONGO_DATABASE_NAME is required}"
+
+      MONGO_DATABASE_NAME: "${MONGO_DATABASE_NAME:?MONGO_DATABASE_NAME is required}"
+      MONGO_DATABASE_USER: "${MONGO_DATABASE_USER:?MONGO_DATABASE_USER is required}"
+      MONGO_DATABASE_PASSWORD: "${MONGO_DATABASE_PASSWORD:?MONGO_DATABASE_PASSWORD is required}"
+
+    volumes:
+      - mongo_data:/data/db
+      - ./docker/mongo-init.js:/docker-entrypoint-initdb.d/01-init.js:ro
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet
+          --host 127.0.0.1
+          --username "$$MONGO_DATABASE_USER"
+          --password "$$MONGO_DATABASE_PASSWORD"
+          --authenticationDatabase "$$MONGO_DATABASE_NAME"
+          "$$MONGO_DATABASE_NAME"
+          --eval 'if (db.runCommand({ping: 1}).ok !== 1) quit(1)'
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+    restart: unless-stopped
+
+    networks:
+      - backend
+
+networks:
+  backend:
+    driver: bridge
+
+volumes:
+  redis_data:
+  postgres_data:
+  mongo_data:
