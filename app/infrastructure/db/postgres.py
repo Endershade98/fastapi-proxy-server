@@ -1,19 +1,43 @@
-# app/infrastructure/db/postgres.py
+from collections.abc import AsyncIterator
 
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.engine import URL
+from sqlalchemy.ext.asyncio import (
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from app.config.settings import settings
 
-DATABASE_URL = f"postgresql+asyncpg://{settings.POSTGRES_DATABASE_USER}:{settings.POSTGRES_DATABASE_PASSWORD}@{settings.POSTGRES_DATABASE_HOST}:{settings.POSTGRES_DATABASE_PORT}/{settings.POSTGRES_DATABASE_NAME}"
 
-engine = create_async_engine(DATABASE_URL, echo=True, future=True)
-
-async_session = sessionmaker(
-    engine, expire_on_commit=False, class_=AsyncSession
+DATABASE_URL = URL.create(
+    drivername="postgresql+asyncpg",
+    username=settings.POSTGRES_DATABASE_USER,
+    password=settings.POSTGRES_DATABASE_PASSWORD,
+    host=settings.POSTGRES_DATABASE_HOST,
+    port=int(settings.POSTGRES_DATABASE_PORT),
+    database=settings.POSTGRES_DATABASE_NAME,
 )
 
-# Dependency for FastAPI
-async def get_db():
+
+engine = create_async_engine(
+    DATABASE_URL,
+    echo=False,
+    hide_parameters=True,
+)
+
+
+async_session = async_sessionmaker(
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+)
+
+
+async def get_db() -> AsyncIterator[AsyncSession]:
     async with async_session() as session:
         yield session
+
+
+async def close_postgres_resources() -> None:
+    await engine.dispose()

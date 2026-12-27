@@ -5,8 +5,8 @@ from app.config.settings import settings
 
 celery_app = Celery(
     "proxy_tasks",
-    broker=settings.REDIS_URL,
-    backend=settings.REDIS_URL,
+    broker=settings.CELERY_BROKER_URL,
+    backend=settings.CELERY_RESULT_BACKEND,
     include=[
         "app.infrastructure.celery.tasks.task_events",
         "app.infrastructure.celery.tasks.log_tasks",

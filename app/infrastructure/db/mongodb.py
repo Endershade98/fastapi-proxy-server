@@ -1,4 +1,5 @@
-# app/infrastructure/db/mongodb.py
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from motor.motor_asyncio import AsyncIOMotorClient
 
@@ -6,48 +7,33 @@ from app.config.settings import settings
 
 
 class MongoDB:
-    """
-    Infrastructure DB wrapper.
-    No business logic here (DDD compliance).
-    """
 
-    def __init__(self, client: AsyncIOMotorClient, db_name: str):
+    def __init__(
+        self,
+        client: AsyncIOMotorClient,
+        db_name: str,
+    ) -> None:
+
         self.client = client
-        self.db = self.client[db_name]
+        self.db = client[db_name]
 
     def get_collection(self, name: str):
         return self.db[name]
-
-
-# ---- Factory ----
-
-_client: AsyncIOMotorClient | None = None
-_db: MongoDB | None = None
 
 
 def build_mongo_client() -> AsyncIOMotorClient:
     return AsyncIOMotorClient(settings.MONGO_URI)
 
 
-def get_mongo() -> MongoDB:
-    """
-    Singleton-style accessor (safe for FastAPI DI usage).
-    """
-    global _client, _db
+@asynccontextmanager
+async def mongo_scope() -> AsyncIterator[MongoDB]:
 
-    if _db is None:
-        _client = build_mongo_client()
-        _db = MongoDB(client=_client, db_name=settings.MONGO_DATABASE_NAME)
+    client = build_mongo_client()
 
-    return _db
-
-
-# ✅ FIX CRITICO: elimina import circolare
-# invece di "get_logs_collection" esposto qui,
-# la collection viene risolta nel layer logging (DDD correct)
-def get_logs_collection():
-    """
-    Thin helper used by infrastructure logging layer.
-    Avoid importing Celery or logger here (NO dependency inversion violation).
-    """
-    return get_mongo().get_collection("request_logs")
+    try:
+        yield MongoDB(
+            client=client,
+            db_name=settings.MONGO_DATABASE_NAME,
+        )
+    finally:
+        client.close()

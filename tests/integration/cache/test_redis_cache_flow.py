@@ -1,4 +1,4 @@
-
+import asyncio
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -15,7 +15,13 @@ async def redis_client():
     redis = RedisClient()
 
     try:
+        assert await asyncio.wait_for(
+            redis.redis.ping(),
+            timeout=5,
+        ) is True
+
         yield redis
+
     finally:
         await redis.close()
 
@@ -58,3 +64,27 @@ async def test_cache_roundtrip(cache, cache_key):
     assert result.value == entry.value
     assert result.ttl_seconds == entry.ttl_seconds
     assert result.created_at == entry.created_at
+
+
+@pytest.mark.asyncio
+async def test_cache_sets_actual_redis_expiration(
+    cache,
+    cache_key,
+    redis_client,
+):
+    # Arrange
+    entry = CacheEntry(
+        key=cache_key,
+        value={"a": 1},
+        ttl_seconds=60,
+        created_at=datetime.now(timezone.utc),
+    )
+
+    # Act
+    await cache.set(entry)
+
+    ttl = await redis_client.get_ttl(cache_key)
+
+    # Assert
+    assert ttl is not None
+    assert 0 < ttl <= entry.ttl_seconds

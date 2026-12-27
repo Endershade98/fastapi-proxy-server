@@ -1,42 +1,73 @@
-# app/config/settings.py
+from typing import Self
+from urllib.parse import quote_plus
 
-import os
-
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
+
     # REDIS SETTINGS
-    REDIS_PORT: int = os.getenv("REDIS_PORT", 6379)
-    REDIS_HOST: str = os.getenv("REDIS_HOST", "localhost")
-    REDIS_URL: str = f"redis://{REDIS_HOST}:{REDIS_PORT}"
+    REDIS_HOST: str = "localhost"
+    REDIS_PORT: int = 6379
+    REDIS_URL: str = ""
 
-    # CELERY
-    USE_CELERY: bool = (os.getenv("USE_CELERY", "True").lower() in ("true", "1", "t"))
-    CELERY_BROKER_URL: str = REDIS_URL
-    CELERY_RESULT_BACKEND: str = REDIS_URL
+    # CELERY SETTINGS
+    USE_CELERY: bool = True
+    CELERY_BROKER_URL: str = ""
+    CELERY_RESULT_BACKEND: str = ""
+
+    # RATE LIMIT SETTINGS
     RATE_LIMIT_REQUESTS: int = 100
-    RATE_LIMIT_WINDOW: int = 60  # in seconds
+    RATE_LIMIT_WINDOW: int = 60
 
-    # MONGO SETTINGS
-    MONGO_DATABASE_NAME: str = os.getenv("MONGO_DATABASE_NAME", "fastapi_proxy_mongo_db")
-    MONGO_DATABASE_PORT: int = os.getenv("MONGO_DATABASE_PORT", 27017)
-    MONGO_DATABASE_HOST: str = os.getenv("MONGO_DATABASE_HOST", "localhost")
-    MONGO_DATABASE_USER: str = os.getenv("MONGO_DATABASE_USER", "proxy_user")
-    MONGO_DATABASE_PASSWORD: str = os.getenv("MONGO_DATABASE_PASSWORD", "proxy_password")
-    MONGO_URI: str = f"mongodb://{MONGO_DATABASE_USER}:{MONGO_DATABASE_PASSWORD}@{MONGO_DATABASE_HOST}:{MONGO_DATABASE_PORT}/{MONGO_DATABASE_NAME}"
-    
-    # POSTGRES SETTINGS
-    POSTGRES_DATABASE_NAME: str = os.getenv("POSTGRES_DATABASE_NAME", "fastapi_proxy_postgres_db")
-    POSTGRES_DATABASE_PORT: int = os.getenv("POSTGRES_DATABASE_PORT", 5432)
-    POSTGRES_DATABASE_HOST: str = os.getenv("POSTGRES_DATABASE_HOST", "localhost")
-    POSTGRES_DATABASE_USER: str = os.getenv("POSTGRES_DATABASE_USER", "proxy_user")
-    POSTGRES_DATABASE_PASSWORD: str = os.getenv("POSTGRES_DATABASE_PASSWORD", "proxy_password")
+    # MONGODB SETTINGS
+    MONGO_DATABASE_NAME: str = "fastapi_proxy_mongo_db"
+    MONGO_DATABASE_HOST: str = "localhost"
+    MONGO_DATABASE_PORT: int = 27017
+    MONGO_DATABASE_USER: str = "proxy_user"
+    MONGO_DATABASE_PASSWORD: str = "proxy_password"
+    MONGO_URI: str = ""
+
+    # POSTGRESQL SETTINGS
+    POSTGRES_DATABASE_NAME: str = "fastapi_proxy_postgres_db"
+    POSTGRES_DATABASE_HOST: str = "localhost"
+    POSTGRES_DATABASE_PORT: int = 5432
+    POSTGRES_DATABASE_USER: str = "proxy_user"
+    POSTGRES_DATABASE_PASSWORD: str = "proxy_password"
 
     # DEBUG
-    DEBUG: bool = os.getenv("DEBUG", "False").lower() in ("true", "1", "t")
+    DEBUG: bool = False
 
     # SECRETS
-    KEY_SECRET: str = os.getenv("KEY_SECRET", "default_secret_key")
+    KEY_SECRET: str = "default_secret_key"
+
+    @model_validator(mode="after")
+    def build_connection_urls(self) -> Self:
+
+        if not self.REDIS_URL:
+            self.REDIS_URL = (
+                f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}"
+            )
+
+        if not self.CELERY_BROKER_URL:
+            self.CELERY_BROKER_URL = self.REDIS_URL
+
+        if not self.CELERY_RESULT_BACKEND:
+            self.CELERY_RESULT_BACKEND = self.REDIS_URL
+
+        if not self.MONGO_URI:
+            username = quote_plus(self.MONGO_DATABASE_USER)
+            password = quote_plus(self.MONGO_DATABASE_PASSWORD)
+
+            self.MONGO_URI = (
+                f"mongodb://{username}:{password}"
+                f"@{self.MONGO_DATABASE_HOST}"
+                f":{self.MONGO_DATABASE_PORT}"
+                f"/{self.MONGO_DATABASE_NAME}"
+            )
+
+        return self
+
 
 settings = Settings()
