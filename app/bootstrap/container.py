@@ -1,9 +1,10 @@
-# app/bootstrap/container.py
-
 from functools import lru_cache
 
 from app.application.caching.use_cases.get_or_set_cache import (
     GetOrSetCacheUseCase,
+)
+from app.application.ports.event_publisher import (
+    EventPublisherPort,
 )
 from app.application.proxy.use_cases.forward_proxy_request import (
     ForwardProxyRequestUseCase,
@@ -43,9 +44,6 @@ from app.infrastructure.tasks.celery_task_reader import (
     CeleryTaskReader,
 )
 
-from app.application.ports.event_publisher import (
-    EventPublisherPort,
-)
 
 @lru_cache
 def get_redis_client() -> RedisClient:
@@ -57,17 +55,6 @@ def get_cache_service() -> CacheService:
     return CacheService(
         redis=get_redis_client(),
     )
-
-
-async def close_redis_resources() -> None:
-    """Release the shared Redis client and invalidate dependent factories."""
-    try:
-        if get_redis_client.cache_info().currsize:
-            await get_redis_client().close()
-    finally:
-        get_cache_service.cache_clear()
-        get_rate_limiter_repository.cache_clear()
-        get_redis_client.cache_clear()
 
 
 @lru_cache
@@ -104,6 +91,31 @@ def get_event_publisher() -> CeleryEventPublisher:
     return CeleryEventPublisher()
 
 
+async def close_redis_resources() -> None:
+    try:
+        if get_redis_client.cache_info().currsize:
+            await get_redis_client().close()
+    finally:
+        get_cache_service.cache_clear()
+        get_rate_limiter_repository.cache_clear()
+        get_redis_client.cache_clear()
+
+
+async def close_http_resources() -> None:
+    try:
+        if get_http_client.cache_info().currsize:
+            await get_http_client().close()
+    finally:
+        get_http_client.cache_clear()
+
+
+async def close_application_resources() -> None:
+    try:
+        await close_http_resources()
+    finally:
+        await close_redis_resources()
+
+
 def get_cache_use_case() -> GetOrSetCacheUseCase:
     return GetOrSetCacheUseCase(
         cache=get_cache_service(),
@@ -120,12 +132,6 @@ def get_forward_proxy_use_case() -> ForwardProxyRequestUseCase:
 def get_rate_limit_use_case(
     event_publisher: EventPublisherPort | None = None,
 ) -> EnforceRateLimitUseCase:
-    """
-    Build the rate-limit use case with its required dependencies.
-
-    An explicit event publisher may be supplied by the
-    application factory or by an isolated execution environment.
-    """
 
     publisher = (
         get_event_publisher()

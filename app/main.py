@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.bootstrap.container import (
-    close_redis_resources,
+    close_application_resources,
     get_rate_limit_use_case,
 )
 from app.bootstrap.dummies import DummyEventPublisher
@@ -20,7 +20,7 @@ def create_app(testing: bool = False) -> FastAPI:
         try:
             yield
         finally:
-            await close_redis_resources()
+            await close_application_resources()
 
     app = FastAPI(lifespan=lifespan)
 

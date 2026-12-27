@@ -1,4 +1,4 @@
-# app/infrastructure/clients/http_client.py
+from typing import Any
 
 import httpx
 
@@ -12,14 +12,16 @@ class HttpClient(RemoteResourcePort):
     def __init__(
         self,
         client: httpx.AsyncClient | None = None,
-    ):
-        self._client = client or httpx.AsyncClient(
-            timeout=3
+    ) -> None:
+        self._owns_client = client is None
+        self._client = (
+            httpx.AsyncClient(timeout=3)
+            if client is None
+            else client
         )
 
-    async def fetch(self, url: str):
-        response = await self._client.get(url)
-
+    async def fetch(self, resource: str) -> Any:
+        response = await self._client.get(resource)
         response.raise_for_status()
 
         content_type = response.headers.get(
@@ -33,4 +35,5 @@ class HttpClient(RemoteResourcePort):
         return response.text
 
     async def close(self) -> None:
-        await self._client.aclose()
+        if self._owns_client:
+            await self._client.aclose()
